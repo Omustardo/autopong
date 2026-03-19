@@ -1,68 +1,52 @@
-# egui template
+# Autopong Screensaver
 
-A starting point for writing an application that runs natively on desktop and in the browser using WASM.
+A dynamic grid of autonomous Pong games that plays itself, designed as a screensaver-style application. Built with Rust and [egui](https://github.com/emilk/egui).
 
-I extracted this from a larger project I've been working on since I wanted an
-easier starting point when working on smaller projects. I made it a template
-rather than a library so it's a starting point to modify, rather than
-something to build on top of.
+See it live: [https://www.omustardo.com/share/autopong/](https://www.omustardo.com/share/autopong/)
 
-See it live: https://www.omustardo.com/share/autopong/
+## Features
 
-## What you get
+- **Retro Classic Aesthetic**: High-contrast black background with white paddles, balls, and dashed centerlines.
+- **Dynamic Grid Layout**: Automatically adjusts the number of rows and columns to fill the available window space.
+- **Autonomous Play**: Each game instance runs independently with paddles that track the ball.
+- **Organic Variation**: Paddles have a maximum movement speed, allowing them to eventually miss the ball and trigger a randomized reset for that specific game.
+- **Cross-Platform**: Runs natively on Desktop (Linux, Windows) and in the browser via WebAssembly (WASM).
 
-* UI made with http://egui.rs. Support for resizeable and movable panels
-* Saving and loading of state, on both desktop and web. Export and import from clipboard is also supported
-* Saving and loading of UI layout
-* `make run` and `make web` for locally running on desktop and wasm
-* `make tidy` runs formatting and LICENSE file generation
-* `make licenses-check` uses `deny.toml` to ensure that you only depend on code that is licensed in ways that you want
-* Menu bar
-* A tick-based update system, intended for making games
-* A logging library
+## How it Works
 
-The code is meant to be modifiable, so any of these should be straightforward to remove if they aren't needed for your project.
+The application uses a tick-based physics system to update multiple Pong game instances in parallel. Each game calculates its own ball trajectory, collisions, and paddle AI. When a window is resized, the grid dynamically re-allocates space and initializes or removes game instances to fit the new dimensions.
 
 ## Build and Run
 
-### Native
+### Prerequisites
 
-Run:
+- [Rust](https://www.rust-lang.org/) (latest stable)
+- `make` (optional, for using the Makefile)
+- [Trunk](https://trunkrs.dev/) (for Web/WASM builds)
+
+### Native Desktop
+
+To run the application natively:
 ```shell
 make run
 ```
 
-Build (release):
+To build a release binary:
 ```shell
 make build-release-native
-
-# The generated binary is:
-./target/release/app
+# The binary will be located in the target/release directory.
 ```
 
-### Web
+### Web (WASM)
 
-Run:
+To run a local development server for the web version:
 ```shell
 make web
-
 # View it at: http://localhost:50051/index.html#dev
-# "#dev" prevents caching.
 ```
 
-Build:
+To build the optimized WASM package:
 ```shell
 make build-release-wasm
-
-# The generated files are in:
-./src/crates/autopong/dist/
-# You can serve them locally with:
-python3 -m http.server 8000 -d ./src/crates/autopong/dist/
-# Or package them up and put them in a static HTTP server.
+# The output files will be in ./src/crates/autopong/dist/
 ```
-
-Building for web will output a `index.html` file, and other files to be served
-alongside it. It assumes that it will be served at the root URL of your website.
-If you want to use a different URL, modify the `build-release-wasm` section
-of the `Makefile`. There is more detail in the comments there.
-

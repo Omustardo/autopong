@@ -1,35 +1,19 @@
 
 use crate::log_categories::LogCategory;
-use crate::menus::settings_menu::dock_settings::DockSettings;
-use crate::menus::settings_menu::layout_menu::DockSettingsSessionState;
-use crate::menus::settings_menu::layout_menu::SavedLayout;
-use crate::tabs::{LayoutPresetName, MyAppTabViewer, TabName, get_closed_tabs};
 use chrono;
 use chrono::{Duration, TimeDelta};
-use egui::{CornerRadius, RawInput};
-use egui_dock::{DockState, OverlayType};
+use egui::RawInput;
 use egui_logger::{EguiLogger, TimeFormat, TimePrecision};
-use std::collections::HashMap;
 use std::ops::Div;
 use crate::misc::fps_counter::FpsCounter;
 
-/// MyApp exists for clean program structure. Putting dock_state within MyAppState
-/// doesn't work due to a borrow reference when using egui_dock. In order to render a UI
-/// with multiple resizeable tabs in egui_dock, you must do:
-/// `DockArea::new(&mut self.dock_state).show(&mut tab_viewer);`
-/// tab_viewer is anything that implements the TabViewer trait, but is generally whatever holds
-/// your app's state, since that is presumably what needs to be shown. If tab_viewer were `self`
-/// or if it held DockState anywhere inside of it, it would be non-trivial to use it without borrow
-/// issues.
+/// MyApp exists for clean program structure.
 //
 // NOTE: If any fields or sub-fields are renamed, they must set `#[serde(alias = "old_field_name")]`
 //   or handled in a custom
 #[derive(serde::Deserialize, serde::Serialize)]
 pub struct MyApp {
     pub(crate) state: MyAppState,
-    /// AVOID MODIFYING THIS DIRECTLY! See [`MyAppState::process_commands`].
-    /// It is exposed for save/load serialization purposes only.
-    pub(crate) dock_state: DockState<TabName>,
     // TODO: An identifier for when this struct was created. Needed if you want to support a new binary loading old/incompatible saves.
     // TODO: Add functions for migrating from older states to newer states. For example, moving values from old fields to new ones.
     // TODO: Look up the rules for how RON files are loaded when unexpected fields are found. Is that whole field cleared?
@@ -54,9 +38,6 @@ pub struct UiState {
     pub(crate) is_fullscreen: bool,
 
     pub current_layout_name: String,
-    pub saved_layouts: HashMap<String, SavedLayout>,
-
-    pub dock_settings: DockSettings,
 }
 
 /// A grab bag of variables that don't need to be saved between sessions. A session refers to running the game binary.
@@ -77,7 +58,6 @@ pub struct SessionState {
 
     pub license_search_query: String,
     pub fps_counter: FpsCounter,
-    pub dock: DockSettingsSessionState,
     /// When the save file was last attempted to be backed up to a `.bak` file.
     /// This should arguably be part of `MyApp`, but there isn't other
     /// sessionized data there, so this seems cleaner.
@@ -132,14 +112,25 @@ impl TickState {
     }
 }
 
+use crate::pong::PongGame;
+
 #[derive(serde::Deserialize, serde::Serialize, Clone)]
 pub struct GameState {
-    pub counter: i32
+    pub counter: i32,
+    #[serde(skip)]
+    pub games: Vec<PongGame>,
+    #[serde(skip)]
+    pub grid_cols: usize,
+    #[serde(skip)]
+    pub grid_rows: usize,
 }
 impl Default for GameState {
     fn default() -> Self {
         Self {
             counter: 2,
+            games: Vec::new(),
+            grid_cols: 0,
+            grid_rows: 0,
         }
     }
 }
@@ -164,17 +155,7 @@ impl Default for MyAppState {
             ui: UiState {
                 window_name: "autopong".to_owned(),
                 is_fullscreen: false,
-                dock_settings: DockSettings {
-                    show_top_bar: true,
-                    show_leaf_close_all: false,
-                    show_leaf_collapse: false,
-                    show_close_buttons: false,
-                    show_add_buttons: true,
-                    overlay_type: OverlayType::Widgets,
-                    spaced_tabs: true,
-                },
                 current_layout_name: "Default".to_string(),
-                saved_layouts: HashMap::new(),
             },
             tick: TickState {
                 latest_save_time: chrono::Local::now(),
@@ -200,7 +181,6 @@ impl Default for MyApp {
     fn default() -> Self {
         Self {
             state: MyAppState::default(),
-            dock_state: LayoutPresetName::ThreePanelsWithLogsBottomCenter.dock_state(),
             version: 0,
         }
     }
@@ -219,13 +199,7 @@ impl MyApp {
         //  2. Widget sizes might need to be adjusted.
         Self::setup_fonts(cc);
 
-        // Load previous app state (if any).
-
-        if let Some(storage) = cc.storage {
-            Self::load_from_storage(storage).unwrap_or_else(MyApp::default)
-        } else {
-            MyApp::default()
-        }
+        MyApp::default()
     }
 
     /// If enough ticks have elapsed, attempt to copy the current save file to a backup file.
@@ -284,74 +258,9 @@ impl eframe::App for MyApp {
         self.maybe_backup_save_file();
         self.handle_keyboard_shortcuts(ctx);
 
-        // Old style menu bar. Has File, Settings, About, etc.
-        let mut commands = self.menu_bar(ctx);
-
-        // egui has panels like `SidePanel`, `TopBottomPanel`, `CentralPanel` which are nice for
-        // simple UIs. The UIs here got too complex for it, and layout was becoming a pain
-        // so I switched to egui_dock. It puts all of the content within CentralPanel. Docking
-        // allows tabs to be moved around somewhat arbitrarily.
-        // This lets users customize their interface.
-        // * keep track of all open tabs in `self.open_tabs`
-        // * tab and window locations are stored within `self.dock_state`. Outside of initialization
-        //   this shouldn't need to be modified.
-
-        // Pre-compute available tabs before creating the TabViewer.
-        // Because everything is within MyApp, we cannot provide `self.dock` into DockArea::new
-        // and also provide it into tab_viewer without being blocked by Rust's borrow checker.
-        // Making a copy of relevant information within DockState is necessary.
-        let available_tabs = get_closed_tabs(&self.dock_state);
-
-        // This option isn't required, but I like removing the add tab interactions
-        // when there aren't actually any tabs available. This assumes that all of your tabs
-        // are unique: there should never be multiple of the same tab open. This may not
-        // be the case for your program!
-        // This boolean must be calculated before tab_viewer is created to prevent borrow issues with `self.state`.
-        let show_add_buttons = !available_tabs.is_empty() && self.state.ui.dock_settings.show_add_buttons;
-
-        // Clone to avoid borrow issues.
-        let dock_settings = self.state.ui.dock_settings.clone();
-
-        let mut style = egui_dock::Style::from_egui(ctx.style().as_ref());
-
-        // Remove rounded corners. There is a minor graphical annoyance with them, where the
-        // negative space they expose shows up as black when in light mode. It's ugly.
-        style.tab_bar.corner_radius = CornerRadius::ZERO;
-        style.tab.tab_body.corner_radius = CornerRadius::ZERO;
-        style.tab.active.corner_radius = CornerRadius::ZERO;
-        style.tab.inactive.corner_radius = CornerRadius::ZERO;
-        style.tab.focused.corner_radius = CornerRadius::ZERO;
-        style.tab.hovered.corner_radius = CornerRadius::ZERO;
-        style.main_surface_border_rounding = CornerRadius::ZERO;
-
-        style.overlay.overlay_type = dock_settings.overlay_type;
-        style.tab_bar.fill_tab_bar = dock_settings.spaced_tabs;
-        if self.state.ui.dock_settings.show_top_bar {
-            // Default height as defined in: https://github.com/Adanos020/egui_dock/blob/469dd3852b65d8106df88abbef9cccdfad25a2e6/src/style.rs#L417
-            style.tab_bar.height = 24.0;
-        } else {
-            style.tab_bar.height = 0.0;
-        }
-
-        let mut tab_viewer_commands = Vec::new();
-        let mut tab_viewer = MyAppTabViewer {
-            state: &mut self.state,
-            available_tabs,
-            commands: &mut tab_viewer_commands,
-        };
-
-        egui_dock::DockArea::new(&mut self.dock_state)
-            .style(style)
-            // Context menus don't seem too useful for these menus, but it's worth considering.
-            .tab_context_menus(false)
-            .show_close_buttons(dock_settings.show_close_buttons)
-            .show_leaf_close_all_buttons(dock_settings.show_leaf_close_all)
-            .show_add_buttons(show_add_buttons)
-            .show_add_popup(show_add_buttons) // The popup that appears when clicking the add button.
-            .show_leaf_collapse_buttons(dock_settings.show_leaf_collapse)
-            .show(ctx, &mut tab_viewer);
-        commands.extend(tab_viewer_commands);
-        self.state.process_commands(ctx, &mut self.dock_state, &commands);
+        egui::CentralPanel::default().show(ctx, |ui| {
+            self.state.show_center_panel(ui);
+        });
 
         // Always request repainting to ensure that the UI stays up to date.
         // Without this, it only updates the UI if the mouse moves.
@@ -360,39 +269,68 @@ impl eframe::App for MyApp {
     }
 
     /// Called on shutdown, and at regular intervals (based on [`Self::auto_save_interval`].
-    fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        match self.save_to_storage(storage) {
-            Ok(_) => {}
-            Err(e) => {
-                eprintln!("Failed to save: {e}");
-                self.state
-                    .logger
-                    .log_error([LogCategory::Debug], format!("Failed to save: {e:?}"));
-                self.state.session.save.latest_save_error = Some(e);
-            }
-        }
-    }
+    fn save(&mut self, _storage: &mut dyn eframe::Storage) {}
     /// Time between automatic calls to Self::save
     fn auto_save_interval(&self) -> std::time::Duration {
-        // This is a hack to allow triggering a save from the UI.
-        // https://github.com/emilk/egui/issues/5243
-        if self.state.session.save.needs_save {
-            std::time::Duration::from_secs(0)
-        } else {
-            std::time::Duration::from_secs(15)
-        }
+        std::time::Duration::from_secs(15)
     }
     fn persist_egui_memory(&self) -> bool {
-        true
+        false
     }
 
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, _raw_input: &mut RawInput) {
-        /*
-        A hook for manipulating or filtering raw input before it is processed by Self::update.
-        This function provides a way to modify or filter input events before they are processed by egui.
-        It can be used to prevent specific keyboard shortcuts or mouse events from being processed by egui.
-        Additionally, it can be used to inject custom keyboard or mouse events into the input stream, which can be useful for implementing features like a virtual keyboard.
-        */
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, _raw_input: &mut RawInput) {}
+}
+
+use egui::{Rect, Vec2, Color32};
+
+impl MyAppState {
+    pub(crate) fn show_center_panel(&mut self, ui: &mut egui::Ui) {
+        // Let's get the available space to calculate our grid
+        let available_size = ui.available_size();
+        
+        let min_game_width = 300.0;
+        let min_game_height = 200.0;
+        
+        let mut cols = (available_size.x / min_game_width).floor() as usize;
+        let mut rows = (available_size.y / min_game_height).floor() as usize;
+        
+        // Ensure at least 1x1 grid if space is really small
+        if cols == 0 { cols = 1; }
+        if rows == 0 { rows = 1; }
+        
+        // Check if the grid size has changed
+        if self.state.grid_cols != cols || self.state.grid_rows != rows {
+            self.state.grid_cols = cols;
+            self.state.grid_rows = rows;
+            let total_games = cols * rows;
+            self.state.games.resize_with(total_games, PongGame::new);
+        }
+        
+        // Distribute the remaining space equally among all games
+        let cell_width = available_size.x / cols as f32;
+        let cell_height = available_size.y / rows as f32;
+        
+        let (rect, _response) = ui.allocate_exact_size(available_size, egui::Sense::hover());
+        
+        // Render games
+        for row in 0..rows {
+            for col in 0..cols {
+                let index = row * cols + col;
+                if let Some(game) = self.state.games.get(index) {
+                    let top_left = rect.min + Vec2::new(col as f32 * cell_width, row as f32 * cell_height);
+                    let game_rect = Rect::from_min_size(top_left, Vec2::new(cell_width, cell_height));
+                    
+                    // Add a small margin between games
+                    let padded_rect = game_rect.shrink(2.0);
+                    
+                    // Call the render function on the pong game
+                    game.render(ui, padded_rect);
+                    
+                    // Draw a border
+                    ui.painter().rect_stroke(padded_rect, 0.0, egui::Stroke::new(1.0, Color32::from_gray(50)), egui::StrokeKind::Inside);
+                }
+            }
+        }
     }
 }
 

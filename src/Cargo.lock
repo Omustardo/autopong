@@ -150,36 +150,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5f0e0fee31ef5ed1ba1316088939cea399010ed7731dba877ed44aeb407a75ea"
 
 [[package]]
-name = "app"
-version = "0.1.0"
-dependencies = [
- "base64",
- "bincode",
- "bitflags 2.11.0",
- "chrono",
- "clap",
- "eframe",
- "egui",
- "egui_dock",
- "egui_logger",
- "egui_ltreeview",
- "enum-map",
- "fs2",
- "getrandom 0.3.4",
- "log",
- "open",
- "rand",
- "ron",
- "serde",
- "strum 0.27.2",
- "strum_macros 0.27.2",
- "uuid",
- "wasm-bindgen",
- "wasm-bindgen-futures",
- "web-sys",
-]
-
-[[package]]
 name = "arboard"
 version = "3.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -222,6 +192,36 @@ name = "autocfg"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08606f8c3cbf4ce6ec8e28fb0014a2c086708fe954eaa885384a6165172e7e8"
+
+[[package]]
+name = "autopong"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "bincode",
+ "bitflags 2.11.0",
+ "chrono",
+ "clap",
+ "eframe",
+ "egui",
+ "egui_dock",
+ "egui_logger",
+ "egui_ltreeview",
+ "enum-map",
+ "fs2",
+ "getrandom 0.3.4",
+ "log",
+ "open",
+ "rand",
+ "ron",
+ "serde",
+ "strum 0.27.2",
+ "strum_macros 0.27.2",
+ "uuid",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
 
 [[package]]
 name = "base64"

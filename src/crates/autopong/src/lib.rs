@@ -1,7 +1,6 @@
 pub mod app;
 pub mod log_categories;
-pub mod menus;
-pub mod tabs;
+pub mod pong;
 pub mod misc;
 mod tick;
 
