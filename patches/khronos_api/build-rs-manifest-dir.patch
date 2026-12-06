@@ -1,0 +1,45 @@
+--- a/build.rs
++++ b/build.rs
+@@ -25,10 +25,10 @@
+     let dest = env::var("OUT_DIR").unwrap();
+     let mut file = File::create(&Path::new(&dest).join("webgl_exts.rs")).unwrap();
+ 
+-    // Find the absolute path to the folder containing the WebGL extensions.
+-    // The absolute path is needed, because we don't know where the output
+-    // directory will be, and `include_bytes!(..)` resolves paths relative to the
+-    // containing file.
++    // patch: emit paths relative to CARGO_MANIFEST_DIR, resolved when the
++    // library is compiled, instead of absolute paths from the build script's
++    // sandbox, which does not exist by then. Entries are sorted so the generated
++    // file is byte-identical on every build.
+     let root = env::current_dir().unwrap().join("api_webgl/extensions");
+ 
+     // Generate a slice literal, looking like this:
+@@ -38,9 +38,9 @@
+     // The slice will have one entry for each WebGL extension. To find the
+     // extensions we mirror the behaviour of the `api_webgl/extensions/find-exts`
+     // shell script.
+-    for entry in root.read_dir().unwrap() {
+-        let entry = entry.unwrap();
+-        let path = entry.path();
++    let mut entries: Vec<_> = root.read_dir().unwrap().map(|e| e.unwrap().path()).collect();
++    entries.sort();
++    for path in entries {
+         let ext_name = path.file_name().unwrap().to_str().unwrap();
+ 
+         // Each item which is a directory, and is not named `template`, may be
+@@ -50,8 +50,12 @@
+             // really is an extension.
+             let ext_path = path.join("extension.xml");
+             if ext_path.is_file() {
+-                // Include the XML file, making sure to use an absolute path.
+-                writeln!(file, "&*include_bytes!({:?}),", ext_path.to_str().unwrap()).unwrap();
++                writeln!(
++                    file,
++                    "&*include_bytes!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/api_webgl/extensions/{}/extension.xml\")),",
++                    ext_name
++                )
++                .unwrap();
+             }
+         }
+     }

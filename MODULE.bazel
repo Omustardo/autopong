@@ -1,0 +1,81 @@
+"""autopong: a grid of Pong games that play themselves, for desktop and the web, built with Bazel.
+
+Every dependency is pinned by version or hash.
+"""
+
+module(
+    name = "autopong",
+    version = "0.0.0",
+)
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "bazel_skylib", version = "1.9.2")
+bazel_dep(name = "rules_cc", version = "0.2.28")
+bazel_dep(name = "rules_pkg", version = "1.3.0")
+
+# ---- C/C++: a pinned LLVM toolchain, downloaded and verified by hash --------
+# toolchains_llvm 1.13.0 has no entry for this release, so the URL and hash are
+# given here rather than left to its fallback template.
+bazel_dep(name = "toolchains_llvm", version = "1.13.0")
+
+llvm = use_extension("@toolchains_llvm//toolchain/extensions:llvm.bzl", "llvm")
+llvm.toolchain(
+    name = "llvm_toolchain",
+    llvm_version = "23.1.5",
+    sha256 = {"": "f72edb0b36580ece7f52e23858f00c18fad4e87395ea7ad05d7e55c39f8fc78a"},
+    strip_prefix = {"": "LLVM-23.1.5-Linux-X64"},
+    urls = {"": ["https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.5/LLVM-23.1.5-Linux-X64.tar.xz"]},
+)
+use_repo(llvm, "llvm_toolchain")
+
+register_toolchains("@llvm_toolchain//:all")
+
+# ---- Rust ------------------------------------------------------------------
+bazel_dep(name = "rules_rust", version = "0.75.0")
+bazel_dep(name = "rules_rust_wasm_bindgen", version = "0.75.0")
+
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2024",
+    extra_rustc_flags_triples = {
+        # getrandom 0.3 needs to be told which backend to use on the web.
+        "wasm32-unknown-unknown": ["--cfg=getrandom_backend=\"wasm_js\""],
+    },
+    extra_target_triples = ["wasm32-unknown-unknown"],
+    # Pinned so a toolchain download that does not match these bytes fails.
+    sha256s = {
+        "cargo-1.100.0-x86_64-unknown-linux-gnu.tar.xz": "7e29ce07d7c6e92d1826870575ba27d57fff6cb3e754aa57d99099cb88fab35d",
+        "clippy-1.100.0-x86_64-unknown-linux-gnu.tar.xz": "0d18df3bff6c852ef8243727fed075ecb33dbf93b8ab8c138c2f45e3f270102a",
+        "llvm-tools-1.100.0-x86_64-unknown-linux-gnu.tar.xz": "2c84cada1aef73339b1a2d101a35cd78d71072c8f6a3921bf1abb852c3f42ad3",
+        "rust-std-1.100.0-wasm32-unknown-unknown.tar.xz": "19b7954d650fc0d22767eceb76b8e03d07ce0d6a9f4234f33c32a17ee8d6d7b9",
+        "rust-std-1.100.0-x86_64-unknown-linux-gnu.tar.xz": "4591b6486594ded52ecd6135db95bf9355bbd3ca7a380888b141528bbcf9a5d4",
+        "rustc-1.100.0-x86_64-unknown-linux-gnu.tar.xz": "f1d0b1dec81dab6f523cd098507763487b0d4bd7fd2c87582f154128719be03b",
+    },
+    versions = ["1.100.0"],
+)
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
+
+# Third-party crates, from the Cargo workspace. The resolution follows
+# Cargo.lock, which is committed, and crate_universe re-reads it when a
+# manifest changes.
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+crate.from_cargo(
+    name = "crates",
+    cargo_lockfile = "//:Cargo.lock",
+    manifests = [
+        "//:Cargo.toml",
+        "//app:Cargo.toml",
+    ],
+    supported_platform_triples = [
+        "x86_64-unknown-linux-gnu",
+        "wasm32-unknown-unknown",
+    ],
+)
+crate.annotation(
+    crate = "khronos_api",
+    patch_args = ["-p1"],
+    patches = ["//patches/khronos_api:build-rs-manifest-dir.patch"],
+)
+use_repo(crate, "crates")

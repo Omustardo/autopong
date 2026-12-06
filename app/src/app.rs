@@ -1,11 +1,10 @@
-
 use crate::log_categories::LogCategory;
+use crate::misc::fps_counter::FpsCounter;
 use chrono;
 use chrono::{Duration, TimeDelta};
 use egui::RawInput;
 use egui_logger::{EguiLogger, TimeFormat, TimePrecision};
 use std::ops::Div;
-use crate::misc::fps_counter::FpsCounter;
 
 /// MyApp exists for clean program structure.
 //
@@ -281,23 +280,27 @@ impl eframe::App for MyApp {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, _raw_input: &mut RawInput) {}
 }
 
-use egui::{Rect, Vec2, Color32};
+use egui::{Color32, Rect, Vec2};
 
 impl MyAppState {
     pub(crate) fn show_center_panel(&mut self, ui: &mut egui::Ui) {
         // Let's get the available space to calculate our grid
         let available_size = ui.available_size();
-        
+
         let min_game_width = 300.0;
         let min_game_height = 200.0;
-        
+
         let mut cols = (available_size.x / min_game_width).floor() as usize;
         let mut rows = (available_size.y / min_game_height).floor() as usize;
-        
+
         // Ensure at least 1x1 grid if space is really small
-        if cols == 0 { cols = 1; }
-        if rows == 0 { rows = 1; }
-        
+        if cols == 0 {
+            cols = 1;
+        }
+        if rows == 0 {
+            rows = 1;
+        }
+
         // Check if the grid size has changed
         if self.state.grid_cols != cols || self.state.grid_rows != rows {
             self.state.grid_cols = cols;
@@ -305,13 +308,13 @@ impl MyAppState {
             let total_games = cols * rows;
             self.state.games.resize_with(total_games, PongGame::new);
         }
-        
+
         // Distribute the remaining space equally among all games
         let cell_width = available_size.x / cols as f32;
         let cell_height = available_size.y / rows as f32;
-        
+
         let (rect, _response) = ui.allocate_exact_size(available_size, egui::Sense::hover());
-        
+
         // Render games
         for row in 0..rows {
             for col in 0..cols {
@@ -319,15 +322,20 @@ impl MyAppState {
                 if let Some(game) = self.state.games.get(index) {
                     let top_left = rect.min + Vec2::new(col as f32 * cell_width, row as f32 * cell_height);
                     let game_rect = Rect::from_min_size(top_left, Vec2::new(cell_width, cell_height));
-                    
+
                     // Add a small margin between games
                     let padded_rect = game_rect.shrink(2.0);
-                    
+
                     // Call the render function on the pong game
                     game.render(ui, padded_rect);
-                    
+
                     // Draw a border
-                    ui.painter().rect_stroke(padded_rect, 0.0, egui::Stroke::new(1.0, Color32::from_gray(50)), egui::StrokeKind::Inside);
+                    ui.painter().rect_stroke(
+                        padded_rect,
+                        0.0,
+                        egui::Stroke::new(1.0, Color32::from_gray(50)),
+                        egui::StrokeKind::Inside,
+                    );
                 }
             }
         }
