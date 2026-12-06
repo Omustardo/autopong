@@ -1,9 +1,5 @@
 # Rust builds
-target/
-dist/
-# RustRover IDE
-.idea/
-
-
-# Added by cargo
 /target
+# Bazel
+/bazel-*
+/user.bazelrc

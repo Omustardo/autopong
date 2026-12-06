@@ -1,7 +1,7 @@
 pub mod app;
 pub mod log_categories;
-pub mod pong;
 pub mod misc;
+pub mod pong;
 mod tick;
 
 pub use app::MyApp;

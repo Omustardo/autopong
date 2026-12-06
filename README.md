@@ -18,35 +18,22 @@ The application uses a tick-based physics system to update multiple Pong game in
 
 ## Build and Run
 
-### Prerequisites
-
-- [Rust](https://www.rust-lang.org/) (latest stable)
-- `make` (optional, for using the Makefile)
-- [Trunk](https://trunkrs.dev/) (for Web/WASM builds)
+Everything goes through Bazel. Cargo files are kept so `cargo build` and
+`cargo run` work for anyone who prefers them.
 
 ### Native Desktop
 
-To run the application natively:
 ```shell
-make run
-```
-
-To build a release binary:
-```shell
-make build-release-native
-# The binary will be located in the target/release directory.
+bazel run //:desktop
 ```
 
 ### Web (WASM)
 
-To run a local development server for the web version:
 ```shell
-make web
-# View it at: http://localhost:50051/index.html#dev
-```
-
-To build the optimized WASM package:
-```shell
-make build-release-wasm
-# The output files will be in ./src/crates/autopong/dist/
+bazel build //:web_dist
+# A static site: index.html, autopong.js, autopong_bg.wasm, sw.js, manifest.json,
+# favicon.ico and assets/. Serve the extracted tarball with any HTTP server:
+mkdir -p /tmp/site && tar -xf bazel-bin/web_dist.tar -C /tmp/site
+python3 -m http.server --directory /tmp/site 8000
+# then open http://localhost:8000/index.html#dev   ("#dev" disables the service worker cache)
 ```

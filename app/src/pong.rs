@@ -1,6 +1,6 @@
 use egui::{Color32, Pos2, Rect, Stroke, Vec2};
-use rand::{Rng, SeedableRng};
 use rand::rngs::StdRng;
+use rand::{Rng, SeedableRng};
 
 #[derive(Clone)]
 pub struct PongGame {
@@ -91,10 +91,7 @@ impl PongGame {
         let paddle_height_rel = 0.2;
 
         // Left paddle hit
-        if self.ball_pos.x <= paddle_x_offset
-            && self.ball_pos.x > paddle_x_offset - 0.05
-            && self.ball_vel.x < 0.0
-        {
+        if self.ball_pos.x <= paddle_x_offset && self.ball_pos.x > paddle_x_offset - 0.05 && self.ball_vel.x < 0.0 {
             if (self.ball_pos.y - self.left_paddle_y).abs() < paddle_height_rel / 2.0 {
                 self.ball_pos.x = paddle_x_offset;
                 self.ball_vel.x = self.ball_vel.x.abs();
@@ -122,7 +119,7 @@ impl PongGame {
     pub fn render(&self, ui: &mut egui::Ui, rect: Rect) {
         let painter = ui.painter_at(rect).with_clip_rect(rect);
         let center_x = rect.center().x;
-        
+
         // Background
         painter.rect_filled(rect, 0.0, Color32::BLACK);
 
@@ -135,7 +132,7 @@ impl PongGame {
             let y_end = y_start + dash_length;
             painter.line_segment(
                 [Pos2::new(center_x, y_start), Pos2::new(center_x, y_end)],
-                Stroke::new(2.0, Color32::from_gray(150))
+                Stroke::new(2.0, Color32::from_gray(150)),
             );
         }
 
@@ -145,15 +142,21 @@ impl PongGame {
 
         // Left paddle
         let left_rect = Rect::from_center_size(
-            Pos2::new(rect.left() + paddle_x_offset, rect.top() + self.left_paddle_y * rect.height()),
-            Vec2::new(paddle_width, paddle_height)
+            Pos2::new(
+                rect.left() + paddle_x_offset,
+                rect.top() + self.left_paddle_y * rect.height(),
+            ),
+            Vec2::new(paddle_width, paddle_height),
         );
         painter.rect_filled(left_rect, 0.0, Color32::WHITE);
 
         // Right paddle
         let right_rect = Rect::from_center_size(
-            Pos2::new(rect.right() - paddle_x_offset, rect.top() + self.right_paddle_y * rect.height()),
-            Vec2::new(paddle_width, paddle_height)
+            Pos2::new(
+                rect.right() - paddle_x_offset,
+                rect.top() + self.right_paddle_y * rect.height(),
+            ),
+            Vec2::new(paddle_width, paddle_height),
         );
         painter.rect_filled(right_rect, 0.0, Color32::WHITE);
 
@@ -161,12 +164,12 @@ impl PongGame {
         let ball_radius = 4.0;
         let ball_pos = Pos2::new(
             rect.left() + self.ball_pos.x * rect.width(),
-            rect.top() + self.ball_pos.y * rect.height()
+            rect.top() + self.ball_pos.y * rect.height(),
         );
         painter.rect_filled(
             Rect::from_center_size(ball_pos, Vec2::new(ball_radius * 2.0, ball_radius * 2.0)),
             0.0,
-            Color32::WHITE
+            Color32::WHITE,
         );
     }
 }
